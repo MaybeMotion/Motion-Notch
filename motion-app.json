@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "motion-notch",
+  "name": "MotionNotch",
+  "version": "0.1.5",
+  "publisher": "MaybeMotion",
+  "category": "Desktop",
+  "summary": "A desktop notch for music, files, timers and quick system controls.",
+  "description": "Control Windows media sessions, keep files on a temporary shelf and track resource usage from a compact panel at the top of your display. Includes Motion themes, keyboard access and opt-in local clipboard history.",
+  "icon": "motion-notch.png",
+  "accent": "#6F7CFB",
+  "homepage": "https://github.com/MaybeMotion/Motion-Notch",
+  "platforms": [
+    "windows-x64"
+  ],
+  "min_windows_build": 19041,
+  "executable": "MotionNotch.exe",
+  "arguments": {},
+  "single_instance": true,
+  "process_names": [
+    "MotionNotch.exe"
+  ],
+  "start_menu_shortcut": "MotionNotch",
+  "startup_registry_value": "MotionNotch",
+  "settings_paths": [
+    "%APPDATA%\\Motion\\MotionNotch"
+  ],
+  "app_data": []
+}
+
+

@@ -1,0 +1,96 @@
+[package]
+name = "motion-notch"
+description = "MotionNotch - interactive desktop notch for Windows, part of the Motion suite"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "MotionNotch"
+path = "src/main.rs"
+
+[features]
+
+default = []
+nvml = ["dep:nvml-wrapper"]
+
+[build-dependencies]
+
+winresource = "0.1"
+
+[dependencies]
+fastframe-instance = { git = "https://github.com/crmne/fastframe", rev = "dfd2db7bc6a5ae0c62a98383c84235f64da2cace" }
+fastframe-dirs = { git = "https://github.com/crmne/fastframe", rev = "dfd2db7bc6a5ae0c62a98383c84235f64da2cace" }
+winit = "0.30"
+motion-ui = { path = "../../MotionShared/motion-ui" }
+serde_json = "1"
+nvml-wrapper = { version = "0.13", optional = true }
+clipboard-win="5"
+
+motion-theme = { path = "../../MotionShared/motion-theme" }
+image = { version = "0.25", default-features=false, features=["png"] }
+
+eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts"] }
+
+raw-window-handle = "0.6"
+
+windows-core = "0.62"
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+tray-icon = "0.27"
+tracing = "0.1"
+
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+
+windows-sys = { version = "0.61", features = ["Win32_Foundation","Win32_Security","Win32_Graphics_Gdi","Win32_System_Threading","Win32_System_Power","Win32_UI_WindowsAndMessaging","Win32_UI_HiDpi","Win32_UI_Input_KeyboardAndMouse","Win32_System_DataExchange","Win32_System_SystemServices","Win32_System_RemoteDesktop","Win32_UI_Accessibility"] }
+[dependencies.windows]
+version = "0.62"
+features = [
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_NetworkManagement_WiFi",
+    "Win32_Networking_NetworkListManager",
+    "Win32_Networking_WinSock",
+    "Win32_Storage_EnhancedStorage",
+    "Win32_Storage_FileSystem",
+    "Win32_Storage_Packaging_Appx",
+    "Win32_System_Com","Win32_System_Ole",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Console",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Performance",
+    "Win32_System_Power",
+    "Win32_System_Shutdown",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Controls",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+    # WinRT: the media player (System Media Transport Controls and album art).
+    "Foundation",
+    "Foundation_Collections",
+    "Graphics_Imaging",
+    "Media_Control",
+    "Storage_Streams",
+]
+
+
+
+
+

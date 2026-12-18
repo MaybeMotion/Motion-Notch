@@ -70,10 +70,30 @@ if (!$release) {
     $release = Find-NotchRelease
 }
 if (!$release -or $release.tag_name -ne $tag) {throw "Check the release tag for $tag"}
+# Windows PowerShell 5.1 text-decodes native redirection. Copy the raw bytes.
+function Save-NativeOutput([string]$exe, [string]$options, [string]$destination) {
+    $proc = New-Object System.Diagnostics.Process
+    $proc.StartInfo.FileName = (Get-Command $exe -CommandType Application | Select-Object -First 1).Source
+    $proc.StartInfo.Arguments = $options
+    $proc.StartInfo.UseShellExecute = $false
+    $proc.StartInfo.RedirectStandardOutput = $true
+    $stream = [IO.File]::Open($destination, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
+    try {
+        if (!$proc.Start()) {throw "Cannot start $exe"}
+        $proc.StandardOutput.BaseStream.CopyTo($stream)
+        $proc.WaitForExit()
+        if ($proc.ExitCode -ne 0) {throw "Download failed for $destination ($($proc.ExitCode))"}
+    } finally {
+        $stream.Dispose()
+        $proc.Dispose()
+    }
+}
 foreach ($file in @($name, "$name.minisig")) {
     $asset = @($release.assets | Where-Object { $_.name -ceq $file -and $_.state -eq 'uploaded' })
     if ($asset.Count -ne 1) {throw "Cannot identify uploaded asset $file"}
-    Invoke-Checked gh api "repos/$repo/releases/assets/$($asset[0].id)" --header "Accept: application/octet-stream" --output "$work/$file"
+    $assetId = [long]$asset[0].id
+    Save-NativeOutput 'gh.exe' "api repos/$repo/releases/assets/$assetId --header Accept:application/octet-stream" "$work/$file"
+    if ((Get-Item "$work/$file").Length -ne $asset[0].size) {throw "Incomplete download for $file"}
 }
 Test-Package "$work/$name"
 Invoke-Checked $sign verify "$work/$name"

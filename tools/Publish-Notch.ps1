@@ -1,8 +1,10 @@
 param([switch]$Publish)
 $ErrorActionPreference = 'Stop'
-function Invoke-Checked($program) {
-    & $program @args
-    if ($LASTEXITCODE -ne 0) { throw "$program $args failed ($LASTEXITCODE)" }
+function Invoke-Checked {
+    $program = $args[0]
+    $arguments = $args[1..($args.Count - 1)]
+    & $program @arguments
+    if ($LASTEXITCODE -ne 0) { throw "$program $arguments failed ($LASTEXITCODE)" }
 }
 $root = Split-Path (Split-Path $PSScriptRoot)
 $dist = Join-Path $root 'MotionNotch/dist'
@@ -53,21 +55,34 @@ $remote = "https://github.com/$repo.git"
 $commit = Invoke-Checked git -C $source rev-parse HEAD
 if (Invoke-Checked git -C $source status --porcelain) { throw 'Commit or review local source changes first' }
 Invoke-Checked git -C $source push $remote HEAD:refs/heads/main
-$tags = Invoke-Checked gh release list -R $repo --json tagName --jq '.[].tagName'
-if ($tags -notcontains $tag) {
+function Find-NotchRelease {
+    $items = (Invoke-Checked gh api "repos/$repo/releases?per_page=100" | Out-String) | ConvertFrom-Json
+    $found = @($items | Where-Object { $_.tag_name -eq $tag -or ($_.draft -and $_.name -eq "MotionNotch $tag") })
+    if ($found.Count -gt 1) {throw "Multiple releases found for $tag"}
+    if ($found.Count) {return $found[0]}
+}
+$release = Find-NotchRelease
+if (!$release) {
+    if (Test-Path "$zip.minisig") {throw "Signed ZIP already exists. Check GitHub drafts before creating another release."}
     Invoke-Checked $sign release $zip --url $dl.url
     Invoke-Checked $sign verify $zip
     Invoke-Checked gh release create $tag $zip "$zip.minisig" -R $repo --target $commit --draft --title "MotionNotch $tag" --notes 'Windows x64 preview with clock island, calendar, media controls and adaptive widgets.'
+    $release = Find-NotchRelease
 }
-Invoke-Checked gh release download $tag -R $repo -D $work -p $name -p "$name.minisig"
+if (!$release -or $release.tag_name -ne $tag) {throw "Check the release tag for $tag"}
+foreach ($file in @($name, "$name.minisig")) {
+    $asset = @($release.assets | Where-Object { $_.name -ceq $file -and $_.state -eq 'uploaded' })
+    if ($asset.Count -ne 1) {throw "Cannot identify uploaded asset $file"}
+    Invoke-Checked gh api "repos/$repo/releases/assets/$($asset[0].id)" --header "Accept: application/octet-stream" --output "$work/$file"
+}
 Test-Package "$work/$name"
 Invoke-Checked $sign verify "$work/$name"
 Invoke-Checked $sign catalogue $json
 Invoke-Checked $sign verify $json
 Invoke-Checked git -C $cat add catalogue.json catalogue.json.minisig icons/motion-notch.png
 Invoke-Checked git -C $cat commit -m "List MotionNotch $tag for Windows"
-if ((Invoke-Checked gh release view $tag -R $repo --json isDraft --jq .isDraft) -eq 'true') {
-    Invoke-Checked gh release edit $tag -R $repo --draft=false
+if ($release.draft) {
+    Invoke-Checked gh api --method PATCH "repos/$repo/releases/$($release.id)" --field draft=false --silent
 }
 Invoke-Checked curl.exe -fsSL --retry 3 $dl.url -o "$work/public.zip"
 Invoke-Checked curl.exe -fsSL --retry 3 $dl.signature -o "$work/public.zip.minisig"

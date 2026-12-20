@@ -1,4 +1,4 @@
-# MotionNotch 0.1.5
+# MotionNotch 0.1.6
 
 Windows x64 preview for Motion Suite. The native Rust app uses the Windows shell and media APIs. It works without any other Motion app installed.
 

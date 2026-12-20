@@ -1,4 +1,8 @@
 use eframe::egui::*;
+pub fn smooth(t: f32, start: f32, end: f32) -> f32 {
+    let x = ((t - start) / (end - start)).clamp(0., 1.);
+    x * x * (3. - 2. * x)
+}
 #[derive(Default)]
 pub struct Spring {
     pub x: f32,
@@ -56,6 +60,21 @@ pub fn contour(r: Rect, radius: f32, attached: bool) -> Vec<Pos2> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reversible_reveal() {
+        assert_eq!(smooth(0., 0.35, 0.98), 0.);
+        assert_eq!(smooth(1.1, 0.35, 0.98), 1.);
+        let mut h = Spring::default();
+        h.step(162., 0., 520., 44., true);
+        for goal in [280., 126., 200.] {
+            for _ in 0..6 {
+                h.step(goal, 1. / 60., 520., 44., false);
+                assert!((120.0..=285.).contains(&h.x));
+            }
+        }
+        assert!(!h.step(162., 0., 520., 44., true));
+        assert_eq!(h.x, 162.);
+    }
     #[test]
     fn edge() {
         let p = contour(

@@ -16,7 +16,7 @@ $dl = $entry.latest.downloads.'windows-x64'
 $tag = "v$($entry.latest.version)"
 $name = "MotionNotch-$tag-windows-x64.zip"
 $zip = "$dist/$name"
-if ($entry.id -ne 'motion-notch' -or $tag -ne 'v0.1.5' -or $dl.url -cne "https://github.com/$repo/releases/download/$tag/$name" -or $dl.sha256 -ne '0530df5812d8bd0e79d89c071673ed6b70eb53271011916c8bd47a4937707f7c') { throw 'Unexpected release metadata' }
+if ($entry.id -ne 'motion-notch' -or $tag -ne 'v0.1.6' -or $dl.url -cne "https://github.com/$repo/releases/download/$tag/$name" -or $dl.sha256 -ne '77500b2e5f33455ee63f23ab4b1301a0d1f600bc0af7fa09833001c62ed18079') { throw 'Unexpected release metadata' }
 function Test-Package($file) {
     if ((Get-FileHash $file).Hash -ne $dl.sha256 -or (Get-Item $file).Length -ne $dl.size) {throw 'Release checksum or size mismatch'}
 }
@@ -33,9 +33,20 @@ if ($Publish) {
 }
 Invoke-Checked $sign verify "$cat/catalogue.json"
 $data = Get-Content "$cat/catalogue.json" -Raw -Encoding UTF8 | ConvertFrom-Json
-if ($data.schema -ne 1 -or $data.apps.id -contains $entry.id) {throw 'Check schema or existing MotionNotch listing'}
+if ($data.schema -ne 1) {throw 'Unsupported catalogue schema'}
 $dl | Add-Member signature "$($dl.url).minisig"
-$data.apps += $entry
+$existing = @($data.apps | Where-Object { $_.id -eq $entry.id })
+if ($existing.Count -gt 1) {throw 'Duplicate MotionNotch entries'}
+if ($existing.Count) {
+    $app = $existing[0]
+    if ([version]$app.latest.version -ge [version]$entry.latest.version) {throw 'This version or newer is already listed'}
+    $app.latest = $entry.latest
+    $app.changelog = @($entry.changelog) + @($app.changelog)
+} elseif ($Publish) {
+    throw 'Expected the existing MotionNotch listing'
+} else {
+    $data.apps += $entry
+}
 $data.generated = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
 $out = if ($Publish) {$cat} else {$work}
 $json = "$out/catalogue.json"
@@ -54,7 +65,14 @@ $source = Join-Path $root 'MotionNotch'
 $remote = "https://github.com/$repo.git"
 $commit = Invoke-Checked git -C $source rev-parse HEAD
 if (Invoke-Checked git -C $source status --porcelain) { throw 'Commit or review local source changes first' }
-Invoke-Checked git -C $source push $remote HEAD:refs/heads/main
+Invoke-Checked git -C $source fetch $remote main
+$headTree = Invoke-Checked git -C $source rev-parse 'HEAD^{tree}'
+$remoteTree = Invoke-Checked git -C $source rev-parse 'FETCH_HEAD^{tree}'
+if ($headTree -eq $remoteTree) {
+    $commit = Invoke-Checked git -C $source rev-parse FETCH_HEAD
+} else {
+    Invoke-Checked git -C $source push $remote HEAD:refs/heads/main
+}
 function Find-NotchRelease {
     $items = (Invoke-Checked gh api "repos/$repo/releases?per_page=100" | Out-String) | ConvertFrom-Json
     $found = @($items | Where-Object { $_.tag_name -eq $tag -or ($_.draft -and $_.name -eq "MotionNotch $tag") })
@@ -66,7 +84,7 @@ if (!$release) {
     if (Test-Path "$zip.minisig") {throw "Signed ZIP already exists. Check GitHub drafts before creating another release."}
     Invoke-Checked $sign release $zip --url $dl.url
     Invoke-Checked $sign verify $zip
-    Invoke-Checked gh release create $tag $zip "$zip.minisig" -R $repo --target $commit --draft --title "MotionNotch $tag" --notes 'Windows x64 preview with clock island, calendar, media controls and adaptive widgets.'
+    Invoke-Checked gh release create $tag $zip "$zip.minisig" -R $repo --target $commit --draft --title "MotionNotch $tag" --notes 'Soloist volume on first open, smoother transitions and centred song notifications.'
     $release = Find-NotchRelease
 }
 if (!$release -or $release.tag_name -ne $tag) {throw "Check the release tag for $tag"}

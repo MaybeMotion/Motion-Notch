@@ -15,6 +15,11 @@ pub fn install(ctx: &Context) {
         });
     }
 }
+pub fn feedback(ui: &Ui, res: &Response) -> f32 {
+    let active = res.hovered() || res.is_pointer_button_down_on();
+    ui.ctx()
+        .animate_bool_with_time(res.id.with("hover"), active, ui.style().animation_time)
+}
 pub fn icon(
     ui: &mut Ui,
     code: u32,
@@ -24,7 +29,7 @@ pub fn icon(
     selected: bool,
 ) -> Response {
     let (r, res) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
-    let hover = ui.ctx().animate_bool_with_time(res.id, res.hovered(), 0.12);
+    let hover = feedback(ui, &res);
     let p = ui.painter();
     let fg = ui.visuals().text_color();
     if selected || hover > 0. {
@@ -63,9 +68,14 @@ pub fn transport(ui: &mut Ui, kind: i8, playing: bool, accent: Color32) -> bool 
     };
     let (r, res) =
         ui.allocate_exact_size(Vec2::splat(if main { 42. } else { 36. }), Sense::click());
-    let t = ui.ctx().animate_bool_with_time(res.id, res.hovered(), 0.12);
+    let t = feedback(ui, &res);
     let p = ui.painter();
-    let c = r.center();
+    let press = ui.ctx().animate_bool_with_time(
+        res.id.with("press"),
+        res.is_pointer_button_down_on(),
+        ui.style().animation_time * 0.55,
+    );
+    let c = r.center() + vec2(0., press);
     let fg = ui.visuals().text_color();
     let ink = if main {
         if accent.r() as u32 * 3 + accent.g() as u32 * 6 + accent.b() as u32 > 1450 {
@@ -78,7 +88,7 @@ pub fn transport(ui: &mut Ui, kind: i8, playing: bool, accent: Color32) -> bool 
     };
     p.circle_filled(
         c,
-        r.width() / 2. - 1. + t,
+        r.width() / 2. - 1. + t - press * 2.,
         if main {
             motion_ui::style::mix(accent, Color32::WHITE, t * 0.18)
         } else {
@@ -110,4 +120,37 @@ pub fn transport(ui: &mut Ui, kind: i8, playing: bool, accent: Color32) -> bool 
     res.on_hover_cursor(CursorIcon::PointingHand)
         .on_hover_text(name)
         .clicked()
+}
+
+pub fn center_title(p: &Painter, r: Rect, title: &str, size: f32, fg: Color32) -> Rect {
+    let mut job = text::LayoutJob::simple_singleline(
+        title.replace(['\r', '\n'], " "),
+        motion_ui::style::semibold(size),
+        fg,
+    );
+    job.wrap.max_width = r.width().max(1.);
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    job.wrap.overflow_character = Some('…');
+    let g = p.layout_job(job);
+    let bounds = Rect::from_center_size(r.center(), g.size());
+    p.with_clip_rect(r).galley(bounds.min, g, fg);
+    bounds
+}
+
+#[test]
+fn track_titles_stay_centered() {
+    let ctx = Context::default();
+    let _ = ctx.run_ui(RawInput::default(), |ui| {
+        for width in [96., 164., 264.] {
+            let r = Rect::from_center_size(pos2(240., 21.5), vec2(width, 43.));
+            for title in [
+                "Sun",
+                "An unusually long track name with several collaborators and a remix credit",
+            ] {
+                let b = center_title(ui.painter(), r, title, 14., Color32::WHITE);
+                assert!((b.center() - r.center()).length() < 0.01 && b.width() <= width + 1.);
+            }
+        }
+    });
 }

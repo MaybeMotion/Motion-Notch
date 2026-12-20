@@ -69,6 +69,7 @@ struct Notch {
     editing: bool,
     status: String,
     spring: motion::Spring,
+    panel_height: motion::Spring,
     hover: motion::Spring,
     enter: Option<f64>,
     leave: Option<f64>,
@@ -148,6 +149,7 @@ impl Notch {
             editing: std::env::args().any(|x| x == "--settings" || x == "--page"),
             status,
             spring: Default::default(),
+            panel_height: Default::default(),
             hover: Default::default(),
             enter: None,
             leave: None,
@@ -479,12 +481,23 @@ impl eframe::App for Notch {
         } else {
             self.widgets.height.min(c.tall)
         };
-        let height = ctx.animate_value_with_time(
-            Id::unique("panel-height"),
+        // Keep momentum when a second widget is selected mid-resize.
+        if self.panel_height.step(
             target,
-            if c.reduced { 0. } else { 0.19 },
+            dt * c.speed,
+            520.,
+            44.,
+            c.reduced || t < 0.02 || self.panel_height.x == 0.,
+        ) {
+            ctx.request_repaint();
+        }
+        let height = self.panel_height.x;
+        let reveal = motion::smooth(t, 0.35, 0.98);
+        let width_t = t + 0.28 * t * (1. - t);
+        let size = vec2(
+            small.x + (c.wide - small.x) * width_t,
+            small.y + (height - small.y) * t,
         );
-        let size = small + (vec2(c.wide, height) - small) * t;
         let ppp = ctx.pixels_per_point();
         let center = w as f32 / ppp / 2.;
         let r = Rect::from_min_size(
@@ -522,7 +535,11 @@ impl eframe::App for Notch {
                 {
                     mesh.colored_vertex(
                         *v,
-                        color.gamma_multiply([0.38, 0.06, 0., 0.14][i] * c.tint),
+                        color.gamma_multiply(
+                            [0.38, 0.06, 0., 0.14][i]
+                                * c.tint
+                                * if c.clock_home { reveal } else { 1. },
+                        ),
                     );
                 }
                 mesh.add_triangle(0, 1, 2);
@@ -539,18 +556,25 @@ impl eframe::App for Notch {
         }
         if t < 0.32 {
             let mut child = ui.new_child(UiBuilder::new().max_rect(r));
-            child.set_opacity((1. - t / 0.32).max(0.));
+            child.set_opacity(1. - motion::smooth(t, 0., 0.32));
             if !self.events.draw(&child, r, fg, accent) {
                 self.compact(&mut child, r, fg, accent);
             }
         } else {
             let mut child = ui.new_child(
                 UiBuilder::new()
-                    .max_rect(r.shrink2(vec2(22., 17.)))
+                    .max_rect(Rect::from_min_size(
+                        pos2(
+                            center - c.wide * 0.5 + 22.,
+                            r.top() + 17. - (1. - reveal) * 8.,
+                        ),
+                        vec2(c.wide - 44., height - 34.),
+                    ))
                     .layout(Layout::top_down(Align::Min)),
             );
             child.set_clip_rect(r.shrink(8.));
-            child.set_opacity(((t - 0.32) / 0.68).min(1.));
+            child.set_opacity(reveal);
+            child.style_mut().animation_time = if c.reduced { 0. } else { 0.14 / c.speed };
             if fg.r() < 125 {
                 *child.visuals_mut() = Visuals::light();
             }
@@ -560,7 +584,9 @@ impl eframe::App for Notch {
                 .message()
                 .filter(|_| !self.widgets.home(&self.c))
             {
-                child.add(Label::new(RichText::new(msg).color(accent)).truncate());
+                let (line, _) =
+                    child.allocate_exact_size(vec2(child.available_width(), 20.), Sense::hover());
+                controls::center_title(child.painter(), line, msg, 13., accent);
             }
             self.panel(&mut child, accent);
             if !self.open {

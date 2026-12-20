@@ -138,14 +138,7 @@ impl Player {
             ));
         }
         let text = r.shrink2(vec2(39., 0.));
-        let g = p.layout(
-            n.title.clone(),
-            motion_ui::style::semibold(13.),
-            fg,
-            f32::INFINITY,
-        );
-        p.with_clip_rect(text)
-            .galley(pos2(text.left(), text.center().y - g.size().y / 2.), g, fg);
+        crate::controls::center_title(p, text, &n.title, 13., fg);
         if n.playing && !reduced && time - self.last_sample >= 0.03 {
             self.last_sample = time;
             self.levels.rotate_left(1);
@@ -168,8 +161,96 @@ impl Player {
         }
         true
     }
+    // Both media layouts share the same session and pointer behaviour.
+    pub fn volume_slider(&self, ui: &mut Ui, tint: Color32, compact: bool) {
+        let state = self.audio.soloist(ui.ctx());
+        let (level, muted) = state.unwrap_or_default();
+        let fg = ui.visuals().text_color();
+        let label = if state.is_none() {
+            "Soloist unavailable"
+        } else if muted {
+            "Unmute Soloist"
+        } else {
+            "Mute Soloist"
+        };
+        ui.add_enabled_ui(state.is_some(), |ui| {
+            ui.spacing_mut().item_spacing.x = 4.;
+            ui.add_sized(
+                [34., 26.],
+                Label::new(
+                    RichText::new(if state.is_none() {
+                        "—".to_owned()
+                    } else {
+                        format!("{:.0}%", level * 100.)
+                    })
+                    .font(motion_ui::style::regular(11.))
+                    .color(fg.gamma_multiply(0.72)),
+                ),
+            );
+            let width = if compact {
+                86.
+            } else {
+                (ui.available_width() - 86.).clamp(64., 106.)
+            };
+            let (r, res) = ui.allocate_exact_size(vec2(width, 26.), Sense::click_and_drag());
+            #[cfg(test)]
+            if compact {
+                ui.data_mut(|d| d.insert_temp(Id::unique("home-volume-rect"), r));
+            }
+            let bar = r.shrink2(vec2(5., 0.));
+            let mut shown = level;
+            if state.is_some()
+                && (res.clicked()
+                    || res.dragged()
+                    || res.drag_stopped()
+                    || res.is_pointer_button_down_on())
+            {
+                if let Some(pt) = res.interact_pointer_pos() {
+                    shown = ((pt.x - bar.left()) / bar.width()).clamp(0., 1.);
+                    if (shown - level).abs() > 0.001 || muted {
+                        self.audio.control(Soloist::Set(shown));
+                    }
+                }
+            }
+            let hover = crate::controls::feedback(ui, &res);
+            let rail = Rect::from_center_size(bar.center(), vec2(bar.width(), 4. + 2. * hover));
+            let x = rail.left() + rail.width() * shown;
+            let p = ui.painter();
+            p.rect_filled(rail, 4, fg.gamma_multiply(0.2));
+            p.rect_filled(
+                Rect::from_min_max(rail.min, pos2(x, rail.bottom())),
+                4,
+                if muted { fg.gamma_multiply(0.35) } else { tint },
+            );
+            if state.is_some() {
+                p.circle_filled(pos2(x, rail.center().y), 3.5 + 1.5 * hover, fg);
+            }
+            res.on_hover_cursor(CursorIcon::PointingHand)
+                .on_hover_text("Soloist volume")
+                .on_disabled_hover_text(label);
+            if crate::controls::icon(
+                ui,
+                if muted || level == 0. { 0xe74f } else { 0xe767 },
+                label,
+                26.,
+                tint,
+                muted,
+            )
+            .clicked()
+            {
+                self.audio.control(Soloist::Mute(!muted));
+            }
+            if !compact {
+                ui.label(
+                    RichText::new("Soloist")
+                        .size(12.)
+                        .color(fg.gamma_multiply(0.68)),
+                );
+            }
+        });
+    }
     pub fn home_height(&self) -> f32 {
-        if self.track.as_ref().and_then(|n| n.position()).is_some() {
+        if self.track.is_some() {
             162.
         } else {
             126.
@@ -189,9 +270,29 @@ impl Player {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = if home { 12. } else { 16. };
                 if let Some(tex) = &self.art {
-                    ui.add(
-                        Image::new((tex.id(), Vec2::splat(if home { 92. } else { 100. })))
-                            .corner_radius(14),
+                    let duration = ui.style().animation_time * 1.6;
+                    let t = if duration > 0. {
+                        crate::motion::smooth((now - self.changed) as f32, 0., duration)
+                    } else {
+                        1.
+                    };
+                    if t < 1. {
+                        ui.ctx().request_repaint();
+                    }
+                    let (cover, _) = ui.allocate_exact_size(
+                        Vec2::splat(if home { 92. } else { 100. }),
+                        Sense::hover(),
+                    );
+                    let frame = cover.shrink((1. - t) * 3.);
+                    Image::new((tex.id(), frame.size()))
+                        .corner_radius(14)
+                        .tint(Color32::WHITE.gamma_multiply(0.45 + 0.55 * t))
+                        .paint_at(ui, frame);
+                    ui.painter().rect_stroke(
+                        frame,
+                        14,
+                        Stroke::new(1., Color32::from_white_alpha(26)),
+                        StrokeKind::Inside,
                     );
                 }
                 ui.vertical(|ui| {
@@ -325,7 +426,7 @@ impl Player {
                 if seek {
                     p.circle_filled(
                         pos2(x, bar.center().y),
-                        if down || res.hovered() { 6. } else { 4. },
+                        3.5 + 2.5 * crate::controls::feedback(ui, &res),
                         fg,
                     );
                     res.on_hover_cursor(CursorIcon::PointingHand);
@@ -356,7 +457,7 @@ impl Player {
             }
         } else {
             if home {
-                ui.add_space(21.);
+                ui.add_space(3.);
             }
             ui.label(RichText::new("Nothing playing").font(semibold(18.)));
             ui.label(RichText::new("Start playback in a Windows media app.").color(muted));
@@ -380,54 +481,7 @@ impl Player {
                 if icon(ui, 0xe7f5, "Audio output", 26., tint, false).clicked() {
                     crate::native::sound();
                 }
-                if let Some((level, muted_session)) = self.audio.soloist(ui.ctx()) {
-                    ui.add_sized(
-                        [42., 24.],
-                        Label::new(
-                            RichText::new(format!("{:.0}%", level * 100.))
-                                .color(muted)
-                                .size(12.),
-                        ),
-                    );
-                    let (r, response) = ui.allocate_exact_size(
-                        vec2((ui.available_width() - 86.).clamp(64., 106.), 24.),
-                        Sense::click_and_drag(),
-                    );
-                    let bar = r.shrink2(vec2(4., 10.));
-                    if let Some(pt) = response.interact_pointer_pos() {
-                        self.audio.control(Soloist::Set(
-                            ((pt.x - bar.left()) / bar.width()).clamp(0., 1.),
-                        ));
-                    }
-                    let x = bar.left() + bar.width() * level;
-                    ui.painter().rect_filled(bar, 2, fg.gamma_multiply(0.2));
-                    ui.painter().rect_filled(
-                        Rect::from_min_max(bar.min, pos2(x, bar.bottom())),
-                        2,
-                        tint,
-                    );
-                    ui.painter().circle_filled(pos2(x, r.center().y), 4., fg);
-                    if icon(
-                        ui,
-                        if muted_session { 0xe74f } else { 0xe767 },
-                        if muted_session {
-                            "Unmute Soloist"
-                        } else {
-                            "Mute Soloist"
-                        },
-                        26.,
-                        tint,
-                        muted_session,
-                    )
-                    .clicked()
-                    {
-                        self.audio.control(Soloist::Mute(!muted_session));
-                    }
-                    response.on_hover_text("Soloist volume");
-                    ui.label(RichText::new("Soloist").size(12.).color(muted));
-                } else {
-                    ui.label(RichText::new("Soloist unavailable").size(12.).color(muted));
-                }
+                self.volume_slider(ui, tint, false);
             });
         });
     }
@@ -493,6 +547,30 @@ fn check_drag(home: bool) {
             ColorImage::filled([16, 16], Color32::BLUE),
             TextureOptions::LINEAR,
         ));
+    }
+    if home {
+        let c = crate::Config::default();
+        let mut widgets = crate::widgets::Widgets::new(ctx.clone(), &c);
+        let _ = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(416., 128.))),
+                ..Default::default()
+            },
+            |ui| widgets.panel(ui, &c, &player, Color32::BLUE, &mut false, &mut true),
+        );
+        let vol = ctx
+            .data(|d| d.get_temp::<Rect>(Id::unique("home-volume-rect")))
+            .unwrap();
+        let seek = ctx
+            .data(|d| d.get_temp::<Rect>(Id::unique("seek-rect")))
+            .unwrap();
+        assert!(
+            vol.left() > seek.right()
+                && vol.right() <= 416.
+                && vol.bottom() <= 128.
+                && (seek.center().y - vol.center().y).abs() < 5.,
+            "{vol:?} {seek:?}"
+        );
     }
     let render = |events| {
         let _ = ctx.run_ui(

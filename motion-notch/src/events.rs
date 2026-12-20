@@ -155,6 +155,10 @@ impl Events {
             return false;
         };
         let p = ui.painter().with_clip_rect(r.shrink(6.));
+        if e.kind == 2 {
+            crate::controls::center_title(&p, r.shrink2(vec2(16., 0.)), &e.text, 14., fg);
+            return true;
+        }
         if e.bar.is_some() {
             let b = Rect::from_center_size(r.right_center() - vec2(72., 0.), vec2(102., 5.));
             p.rect_filled(b, 3, Color32::from_gray(60));

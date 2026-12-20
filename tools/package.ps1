@@ -109,7 +109,7 @@ $entry = [ordered]@{
             }
         }
     }
-    changelog       = @([ordered]@{ version = $version; date = $today; notes = @('Soloist-only media volume and direct MotionMusic scrubbing with position feedback, clock island and adaptive widgets.') })
+    changelog       = @([ordered]@{ version = $version; date = $today; notes = @('Soloist volume on first open, smoother panel resizing and animated playback controls.') })
     process_names   = @($m.process_names)
     settings_paths  = @($m.settings_paths)
 }

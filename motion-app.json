@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "motion-notch",
   "name": "MotionNotch",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "publisher": "MaybeMotion",
   "category": "Desktop",
   "summary": "A desktop notch for music, files, timers and quick system controls.",

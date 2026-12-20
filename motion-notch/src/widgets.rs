@@ -90,7 +90,7 @@ impl Widgets {
         ui.ctx()
             .request_repaint_after(Duration::from_secs(60 - now.timestamp() as u64 % 60));
         let fg = ui.visuals().text_color();
-        let rect = ui.max_rect();
+        let rect = Rect::from_min_max(ui.cursor().min, ui.max_rect().max);
         let right = Rect::from_min_size(pos2(rect.right() - 154., rect.top()), vec2(154., 92.));
         let left = Rect::from_min_max(
             rect.min,
@@ -103,6 +103,18 @@ impl Widgets {
         );
         media.set_clip_rect(ui.clip_rect().intersect(left));
         player.render(&mut media, accent, true);
+        let origin = if player.track.is_some() {
+            right.left_top() + vec2(0., 100.)
+        } else {
+            left.left_top() + vec2(0., 62.)
+        };
+        let mut volume = ui.new_child(
+            UiBuilder::new()
+                .id_salt("home-volume")
+                .max_rect(Rect::from_min_size(origin, vec2(154., 26.)))
+                .layout(Layout::right_to_left(Align::Center)),
+        );
+        player.volume_slider(&mut volume, motion_ui::style::mix(accent, fg, 0.24), true);
         let p = ui.painter().clone();
         let center = right.center_top();
         p.text(
@@ -184,7 +196,19 @@ impl Widgets {
             self.tab = c.tabs[0];
         }
 
+        let fade = if c.reduced {
+            1.
+        } else {
+            motion_ui::anim::ease_out_cubic(
+                ((now - self.transition) * 4.5 * f64::from(c.speed)).clamp(0., 1.) as f32,
+            )
+        };
+        if fade < 1. {
+            ui.ctx().request_repaint();
+        }
         if self.home(c) {
+            ui.multiply_opacity(fade);
+            ui.add_space((1. - fade) * 7.);
             self.dashboard(ui, c, player, accent);
             return;
         }
@@ -218,14 +242,6 @@ impl Widgets {
             });
         });
         ui.add_space(10.);
-        let fade = if c.reduced {
-            1.
-        } else {
-            motion_ui::anim::ease_out_cubic(((now - self.transition) * 5.).clamp(0., 1.) as f32)
-        };
-        if fade < 1. {
-            ui.ctx().request_repaint();
-        }
         let header = ui.cursor().top() - top;
         let result = ScrollArea::vertical()
             .id_salt(self.tab)
@@ -235,8 +251,10 @@ impl Widgets {
                 ui.add_space((1. - fade) * 8.);
                 self.content(ui, c, player, now, accent);
             });
-        if width >= c.wide - 45. && fade >= 1. {
-            let h = (header + result.content_size.y + 34.).ceil().max(112.);
+        if width >= c.wide - 45. {
+            let h = (header + result.content_size.y + 34. - (1. - fade) * 8.)
+                .ceil()
+                .max(112.);
             if self.height != h {
                 self.height = h;
                 ui.ctx().request_repaint();
@@ -528,6 +546,28 @@ mod tests {
         let (tab, after) = draw(vec![click(false)]);
         assert_eq!(tab, 9);
         assert!(after > initial);
+    }
+    #[test]
+    fn first_open_includes_volume() {
+        let ctx = Context::default();
+        crate::controls::install(&ctx);
+        let c = Config::default();
+        let mut widgets = Widgets::new(ctx.clone(), &c);
+        let player = Player::new(ctx.clone());
+        let _ = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(416., 92.))),
+                ..Default::default()
+            },
+            |ui| widgets.panel(ui, &c, &player, Color32::BLUE, &mut false, &mut true),
+        );
+        let rect = ctx
+            .data(|d| d.get_temp::<Rect>(Id::unique("home-volume-rect")))
+            .unwrap();
+        assert!(
+            rect.top() >= 60. && rect.bottom() <= 92. && rect.left() >= 0. && rect.right() < 248.,
+            "{rect:?}"
+        );
     }
     #[test]
     fn render_settings_and_widgets() {
